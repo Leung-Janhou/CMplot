@@ -96,6 +96,7 @@ CMplot <- function(
     legend.cex=1,
     legend.pos=c("left","middle","right","none"),
     box=FALSE,
+    den.scale="absolute",
     verbose=TRUE
 )
 {   
@@ -381,6 +382,141 @@ CMplot <- function(
         !duplicated(key)
     }
 
+    # [multipop-density patch] Multi-population density drawer.
+    # Derived from DensityPlot below (CMplot by Lilin Yin, GPL-3): each chromosome
+    # slot is subdivided into one thin band per population, all bands sharing a
+    # single density color scale, so multiple populations can be compared within
+    # ONE Marker_Density figure. den.scale = "absolute" (shared count scale) or
+    # "normalized" (per-population 0-100% of its own maximum window count).
+    DensityPlot_multipop <- function(
+        pos.list,
+        chr.orig.labels,
+        pop.labels=NULL,
+        col=c("darkgreen", "yellow", "red"),
+        main=NULL,
+        main.cex=1.2,
+        main.font=2,
+        chr.labels=NULL,
+        bin=1e6,
+        band=3,
+        width=5,
+        legend.cex=1,
+        xticks.pos=1,
+        den.scale="absolute",
+        plot=TRUE,
+        dpi=NULL,
+        wh=NULL,
+        ht=NULL
+    )
+    {
+        pop.labels <- if(is.null(pop.labels)) names(pos.list) else pop.labels
+        pop.n <- length(pos.list)
+        legend.min <- 1
+        legend.max <- NULL
+        if(is.null(legend.cex)) legend.cex = 1
+        if(is.null(col) | length(col) == 1){col=c("darkgreen", "yellow", "red")}
+        chr <- unique(unlist(lapply(pos.list, function(df) sort(unique(df$CHR)))))
+        n.chr <- length(chr)
+        chorm.maxlen <- max(unlist(lapply(pos.list, function(df) max(df$POS))))
+        bp <- ifelse(chorm.maxlen < 1e3, 1, ifelse(chorm.maxlen < 1e6, 1e3, 1e6))
+        bp_label <- ifelse(bp == 1, "bp", ifelse(bp == 1e3, "Kb", "Mb"))
+        if(is.null(main))   main <- paste("The number of SNPs within ", bin / bp, bp_label, " window size", sep="")
+        if(plot)    plot(NULL, xlim=c(0, chorm.maxlen + chorm.maxlen/10), ylim=c(0, n.chr * band + band), main=main, cex.main=main.cex, font.main=main.font, axes=FALSE, xlab="", ylab="", xaxs="i", yaxs="i")
+        # Per-population/per-chromosome binning counts
+        counts <- list()
+        pos.x <- list()
+        pop.max <- numeric(pop.n)
+        for(i in seq_len(n.chr)){
+            counts[[i]] <- vector("list", pop.n)
+            pos.x[[i]] <- vector("list", pop.n)
+            for(p in seq_len(pop.n)){
+                df <- pos.list[[p]]
+                px <- sort(df$POS[df$CHR == chr[i]])
+                pos.x[[i]][[p]] <- px
+                if(!length(px)) next
+                cut.breaks <- seq(0, max(px), bin)
+                if(cut.breaks[length(cut.breaks)] < max(px))  cut.breaks <- c(cut.breaks, cut.breaks[length(cut.breaks)] + bin)
+                tb <- table(cut(px, cut.breaks, labels=FALSE))
+                counts[[i]][[p]] <- tb
+                pop.max[p] <- max(pop.max[p], max(tb))
+            }
+        }
+        maxbin <- if(identical(den.scale, "normalized")) 100 else max(pop.max)
+        if(maxbin < legend.min)    maxbin <- legend.min
+        col = colorRampPalette(col)(maxbin - legend.min + 1)
+        # Per-SNP color index: normalized scales each population to 1..100 of its
+        # own maximum window count; absolute keeps raw counts capped at maxbin.
+        col.index <- counts
+        for(i in seq_len(n.chr)) for(p in seq_len(pop.n)){
+            tb <- counts[[i]][[p]]
+            if(is.null(tb) || !length(tb)) next
+            vals <- as.numeric(tb)
+            if(identical(den.scale, "normalized")){
+                vals <- pmax(1, round(vals / pop.max[p] * 100))
+            }
+            vals <- pmax(legend.min, pmin(maxbin, vals))
+            col.index[[i]][[p]] <- setNames(rep(vals, vals), rep(names(tb), vals))
+        }
+        # Y layout: chromosome slot i (same formula as the original), N population
+        # sub-bands fitted inside the slot
+        sub.hh <- (band / 2) / pop.n * 0.85
+        slot.center <- function(i) band/2 + band * (n.chr - i)
+        center <- function(i, p){
+            y_hi <- width/5 - band * (i - n.chr - 1)
+            y_lo <- -width/5 - band * (i - n.chr - 1)
+            step <- (y_hi - y_lo) / pop.n
+            y_hi - step * (p - 0.5)
+        }
+        for(i in seq_len(n.chr)){
+            maxlen_i <- 0
+            if(plot){
+                kept <- pos.x[[i]][sapply(pos.x[[i]], function(x) length(x) > 0)]
+                if(length(kept)) maxlen_i <- max(unlist(lapply(kept, max)))
+                y_hi <- width/5 - band * (i - n.chr - 1)
+                y_lo <- -width/5 - band * (i - n.chr - 1)
+                polygon(c(0, 0, maxlen_i, maxlen_i), c(y_lo, y_hi, y_hi, y_lo), col="grey95", border="grey95")
+                rect(xleft=0, ybottom=y_lo, xright=maxlen_i, ytop=y_hi, border="grey80")
+            }
+            for(p in seq_len(pop.n)){
+                px <- pos.x[[i]][[p]]; ci <- col.index[[i]][[p]]
+                yc <- center(i, p)
+                if(!length(px)) next
+                if(!is.null(ht) && !is.null(wh) && !is.null(dpi)){
+                    is_visable <- filter.points(px, rep(yc, length(px)), wh * (max(px)/chorm.maxlen), ht, dpi=dpi)
+                    if(plot)    segments(px[is_visable], yc - sub.hh, px[is_visable], yc + sub.hh, col=col[ci[is_visable] - legend.min + 1], lwd=1)
+                }else{
+                    if(plot)    segments(px, yc - sub.hh, px, yc + sub.hh, col=col[ci - legend.min + 1], lwd=1)
+                }
+            }
+        }
+        if(plot){
+            # Left side: chromosome labels at slot centers
+            lab_at <- slot.center(seq_len(n.chr))
+            if(!is.null(chr.labels)){
+                mtext(at = lab_at, text = chr.labels, side = 2, las = 2, font = 1, cex = 0.6, line = 0.2, xpd = TRUE)
+            }else{
+                mtext(at = lab_at, text = paste("Chr", chr, sep = ""), side = 2, las = 2, font = 1, cex = 0.6, line = 0.2, xpd = TRUE)
+            }
+            # Right side of the top slot: population names
+            for(p in seq_len(pop.n)){
+                mtext(at = center(1, p), text = pop.labels[p], side = 4, las = 2, font = 1, cex = 0.7, line = 0.1, xpd = TRUE)
+            }
+            # Top ruler (original logic)
+            xticks = seq(0, chorm.maxlen/bp, length = 10)
+            if(round(xticks[2]) <= 10){ xticks = seq(0, chorm.maxlen/bp, round(xticks[2], 1)) }
+            else { xticks = seq(0, chorm.maxlen/bp, round(xticks[2])) }
+            if((chorm.maxlen/bp - max(xticks)) > 0.5 * xticks[2]) xticks = c(xticks, round(chorm.maxlen/bp))
+            axis(3, mgp = c(3, xticks.pos, 0), at = xticks * bp, labels = paste(xticks, bp_label, sep = ""), font = 1, cex.axis = 0.8, tck = 0.01, lwd = 1.5, padj = 1.2)
+            axis(3, at = c(0, chorm.maxlen), labels = c("", ""), tcl = 0, lwd = 1.5)
+            # Legend (absolute = binned counts; normalized = 0-100%)
+            legend.y <- if(identical(den.scale, "normalized")) seq(0, 100, 10) else round(seq(0, maxbin, length = 11))
+            legend.y <- unique(c(0, legend.y))
+            legend.col <- c("grey95", col[pmax(1, pmin(maxbin, legend.y)) - legend.min + 1])
+            legend(x = (chorm.maxlen + chorm.maxlen/50), y = (-width/2.5 + band), title = den.scale, legend = legend.y, pch = 15, pt.cex = legend.cex * 3, col = legend.col, cex = legend.cex, bty = "n", y.intersp = 1, x.intersp = 1, yjust = 0, xjust = 0, xpd = TRUE)
+        }
+        invisible(NULL)
+    }
+
     DensityPlot <- function(
         chr,
         pos,
@@ -402,9 +538,22 @@ CMplot <- function(
         plot=TRUE,
         dpi=NULL,
         wh=NULL,
-        ht=NULL
+        ht=NULL,
+        pos.list=NULL,
+        pop.labels=NULL,
+        den.scale="absolute"
     )
     {
+        # [multipop-density patch] dispatch: when pos.list is provided (named list
+        # of data.frame(CHR, POS) per population), delegate to the multi-population
+        # drawer stacking one thin band per population inside each chromosome slot.
+        if(!is.null(pos.list)){
+            return(DensityPlot_multipop(pos.list=pos.list, chr.orig.labels=chr.orig.labels,
+                   col=col, main=main, main.cex=main.cex, main.font=main.font,
+                   chr.labels=chr.labels, bin=bin, band=band, width=width,
+                   legend.cex=legend.cex, xticks.pos=xticks.pos, den.scale=den.scale,
+                   dpi=dpi, wh=wh, ht=ht))
+        }
         legend.min <- 1
         legend.max <- NULL
         if(is.null(legend.cex)) legend.cex = 1
@@ -605,6 +754,19 @@ CMplot <- function(
     # Step 4: Remove SNP names column
     Pmap <- Pmap[, -1]
 
+    # [multipop-density patch] begin
+    # A character "POP" column (per-SNP population id) enables the multi-population
+    # density mode: all populations are stacked as thin bands inside each chromosome
+    # slot of ONE Marker_Density figure. Must be captured before numeric coercion
+    # (Step 5 would turn it into NAs); removed afterwards so it is not treated as
+    # a numeric trait column.
+    den.pop <- NULL
+    if(!is.null(Pmap[["POP"]])){
+        den.pop <- split(Pmap[, c(1, 2)], Pmap[["POP"]])
+        Pmap[["POP"]] <- NULL
+    }
+    # [multipop-density patch] end
+
     # Step 5: Convert columns to numeric (for-loop is faster than apply for data.frame)
     for(i in 1:ncol(Pmap)) {
         suppressWarnings(Pmap[, i] <- as.numeric(Pmap[, i]))
@@ -645,7 +807,7 @@ CMplot <- function(
             if(is.null(dev.list())) dev.new(width=wh,height=ht)
             # par(xpd=TRUE)
         }
-        wind_snp_num <- DensityPlot(Pmap[, 1], Pmap[, 2], chr.ori, chr.pos.max=chr.pos.max, dpi=dpi, wh=wh, ht=ht, chr.labels=chr.labels, col=chr.den.col, bin=bin.size, bin.breaks=bin.breaks, main=main[1], main.cex=main.cex, main.font=main.font, legend.cex=legend.cex, xticks.pos=xticks.pos)
+        wind_snp_num <- DensityPlot(Pmap[, 1], Pmap[, 2], chr.ori, pos.list=den.pop, den.scale=den.scale, chr.pos.max=chr.pos.max, dpi=dpi, wh=wh, ht=ht, chr.labels=chr.labels, col=chr.den.col, bin=bin.size, bin.breaks=bin.breaks, main=main[1], main.cex=main.cex, main.font=main.font, legend.cex=legend.cex, xticks.pos=xticks.pos)
         if(file.output) dev.off()
     }
     
