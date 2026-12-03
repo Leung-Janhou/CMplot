@@ -497,10 +497,12 @@ CMplot <- function(
             }else{
                 mtext(at = lab_at, text = paste("Chr", chr, sep = ""), side = 2, las = 2, font = 1, cex = 0.6, line = 0.2, xpd = TRUE)
             }
-            # Right side of the top slot: population names
-            for(p in seq_len(pop.n)){
-                mtext(at = center(1, p), text = pop.labels[p], side = 4, las = 2, font = 1, cex = 0.7, line = 0.1, xpd = TRUE)
-            }
+            # Population order note above the top slot (thin sub-bands cannot fit
+            # per-band vertical labels without overlapping)
+            slot1_top <- width/5 - band * (1 - n.chr - 1)
+            text(x = 0, y = slot1_top + band * 0.45,
+                 labels = paste0("Bands (top to bottom): ", paste(pop.labels, collapse = "  ->  ")),
+                 adj = c(0, 0.5), cex = 0.9, font = 1, xpd = TRUE)
             # Top ruler (original logic)
             xticks = seq(0, chorm.maxlen/bp, length = 10)
             if(round(xticks[2]) <= 10){ xticks = seq(0, chorm.maxlen/bp, round(xticks[2], 1)) }
