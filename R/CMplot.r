@@ -383,11 +383,11 @@ CMplot <- function(
     }
 
     # [multipop-density patch] Multi-population density drawer.
-    # Derived from DensityPlot below (CMplot by Lilin Yin, GPL-3): each chromosome
-    # slot is subdivided into one thin band per population, all bands sharing a
-    # single density color scale, so multiple populations can be compared within
-    # ONE Marker_Density figure. den.scale = "absolute" (shared count scale) or
-    # "normalized" (per-population 0-100% of its own maximum window count).
+    # Derived from DensityPlot (CMplot by Lilin Yin, GPL-3). Each chromosome
+    # slot is subdivided into one thin band per population; density is drawn
+    # as one colored rectangle per bin (width = bin), all bands sharing a
+    # single color scale. den.scale = "absolute" (shared count scale) or
+    # "normalized" (per-population 0-100% of its own maximum bin count).
     DensityPlot_multipop <- function(
         pos.list,
         chr.orig.labels,
@@ -403,10 +403,7 @@ CMplot <- function(
         legend.cex=1,
         xticks.pos=1,
         den.scale="absolute",
-        plot=TRUE,
-        dpi=NULL,
-        wh=NULL,
-        ht=NULL
+        plot=TRUE
     )
     {
         pop.labels <- if(is.null(pop.labels)) names(pos.list) else pop.labels
@@ -422,17 +419,14 @@ CMplot <- function(
         bp_label <- ifelse(bp == 1, "bp", ifelse(bp == 1e3, "Kb", "Mb"))
         if(is.null(main))   main <- paste("The number of SNPs within ", bin / bp, bp_label, " window size", sep="")
         if(plot)    plot(NULL, xlim=c(0, chorm.maxlen + chorm.maxlen/10), ylim=c(0, n.chr * band + band), main=main, cex.main=main.cex, font.main=main.font, axes=FALSE, xlab="", ylab="", xaxs="i", yaxs="i")
-        # Per-population/per-chromosome binning counts
+        # Per-population/per-chromosome bin counts
         counts <- list()
-        pos.x <- list()
         pop.max <- numeric(pop.n)
         for(i in seq_len(n.chr)){
             counts[[i]] <- vector("list", pop.n)
-            pos.x[[i]] <- vector("list", pop.n)
             for(p in seq_len(pop.n)){
                 df <- pos.list[[p]]
                 px <- sort(df$POS[df$CHR == chr[i]])
-                pos.x[[i]][[p]] <- px
                 if(!length(px)) next
                 cut.breaks <- seq(0, max(px), bin)
                 if(cut.breaks[length(cut.breaks)] < max(px))  cut.breaks <- c(cut.breaks, cut.breaks[length(cut.breaks)] + bin)
@@ -444,49 +438,41 @@ CMplot <- function(
         maxbin <- if(identical(den.scale, "normalized")) 100 else max(pop.max)
         if(maxbin < legend.min)    maxbin <- legend.min
         col = colorRampPalette(col)(maxbin - legend.min + 1)
-        # Per-SNP color index: normalized scales each population to 1..100 of its
-        # own maximum window count; absolute keeps raw counts capped at maxbin.
-        col.index <- counts
-        for(i in seq_len(n.chr)) for(p in seq_len(pop.n)){
-            tb <- counts[[i]][[p]]
-            if(is.null(tb) || !length(tb)) next
-            vals <- as.numeric(tb)
-            if(identical(den.scale, "normalized")){
-                vals <- pmax(1, round(vals / pop.max[p] * 100))
-            }
-            vals <- pmax(legend.min, pmin(maxbin, vals))
-            col.index[[i]][[p]] <- setNames(rep(vals, vals), rep(names(tb), vals))
-        }
         # Y layout: chromosome slot i (same formula as the original), N population
-        # sub-bands fitted inside the slot
+        # sub-bands fitted inside the slot (0.72 fill leaves visible gaps between
+        # population bands and between chromosomes - no overlap possible)
         step <- band / pop.n
         sub.hh <- step / 2 * 0.72
         slot.center <- function(i) band * (n.chr + 1 - i)
         center <- function(i, p){
             y_hi <- width/5 - band * (i - n.chr - 1)
             y_lo <- -width/5 - band * (i - n.chr - 1)
-            step <- (y_hi - y_lo) / pop.n
-            y_hi - step * (p - 0.5)
+            step2 <- (y_hi - y_lo) / pop.n
+            y_hi - step2 * (p - 0.5)
         }
         for(i in seq_len(n.chr)){
             maxlen_i <- 0
             if(plot){
-                kept <- pos.x[[i]][sapply(pos.x[[i]], function(x) length(x) > 0)]
-                if(length(kept)) maxlen_i <- max(unlist(lapply(kept, max)))
+                kept <- counts[[i]][sapply(counts[[i]], function(tb) length(tb) > 0)]
+                if(length(kept)) maxlen_i <- max(unlist(lapply(kept, function(tb) as.integer(names(tb))[length(tb)] * bin)))
                 y_hi <- width/5 - band * (i - n.chr - 1)
                 y_lo <- -width/5 - band * (i - n.chr - 1)
                 polygon(c(0, 0, maxlen_i, maxlen_i), c(y_lo, y_hi, y_hi, y_lo), col="grey95", border="grey95")
                 rect(xleft=0, ybottom=y_lo, xright=maxlen_i, ytop=y_hi, border="grey80")
             }
             for(p in seq_len(pop.n)){
-                px <- pos.x[[i]][[p]]; ci <- col.index[[i]][[p]]
+                tb <- counts[[i]][[p]]
                 yc <- center(i, p)
-                if(!length(px)) next
-                if(!is.null(ht) && !is.null(wh) && !is.null(dpi)){
-                    is_visable <- filter.points(px, rep(yc, length(px)), wh * (max(px)/chorm.maxlen), ht, dpi=dpi)
-                    if(plot)    segments(px[is_visable], yc - sub.hh, px[is_visable], yc + sub.hh, col=col[ci[is_visable] - legend.min + 1], lwd=1)
-                }else{
-                    if(plot)    segments(px, yc - sub.hh, px, yc + sub.hh, col=col[ci - legend.min + 1], lwd=1)
+                if(is.null(tb) || !length(tb)) next
+                # One colored rectangle per bin: bin size is directly visible
+                for(b in names(tb)){
+                    v <- as.numeric(tb[b])
+                    if(identical(den.scale, "normalized")) v <- round(v / pop.max[p] * 100)
+                    v <- pmax(legend.min, pmin(maxbin, v))
+                    bidx <- as.integer(b)
+                    if(plot) rect(xleft=(bidx-1)*bin, xright=bidx*bin,
+                                  ybottom=yc - sub.hh, ytop=yc + sub.hh,
+                                  col=col[v - legend.min + 1], border=NA)
                 }
             }
         }
@@ -498,8 +484,7 @@ CMplot <- function(
             }else{
                 mtext(at = lab_at, text = paste("Chr", chr, sep = ""), side = 2, las = 2, font = 1, cex = 0.8, line = 0.2, xpd = TRUE)
             }
-            # Population order note above the top slot (thin sub-bands cannot fit
-            # per-band vertical labels without overlapping)
+            # Population order note above the top slot
             slot1_top <- width/5 - band * (1 - n.chr - 1)
             text(x = 0, y = slot1_top + band * 0.45,
                  labels = paste0("Bands (top to bottom): ", paste(pop.labels, collapse = "  ->  ")),
@@ -552,10 +537,10 @@ CMplot <- function(
         # drawer stacking one thin band per population inside each chromosome slot.
         if(!is.null(pos.list)){
             return(DensityPlot_multipop(pos.list=pos.list, chr.orig.labels=chr.orig.labels,
-                   col=col, main=main, main.cex=main.cex, main.font=main.font,
-                   chr.labels=chr.labels, bin=bin, band=band, width=width,
-                   legend.cex=legend.cex, xticks.pos=xticks.pos, den.scale=den.scale,
-                   dpi=dpi, wh=wh, ht=ht))
+                   pop.labels=NULL, col=col, main=main, main.cex=main.cex,
+                   main.font=main.font, chr.labels=chr.labels, bin=bin, band=band,
+                   width=width, legend.cex=legend.cex, xticks.pos=xticks.pos,
+                   den.scale=den.scale))
         }
         legend.min <- 1
         legend.max <- NULL
