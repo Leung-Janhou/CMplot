@@ -402,6 +402,15 @@ CMplot <- function(
         width=5,
         legend.cex=1,
         xticks.pos=1,
+        chr.label.cex=0.8,
+        pop.note.cex=0.9,
+        axis.cex=0.8,
+        axis.lwd=1.5,
+        span.frac=0.6,
+        band.fill=0.72,
+        bin.fill=0.8,
+        backbone.col="grey95",
+        backbone.border="grey80",
         den.scale="absolute",
         plot=TRUE
     )
@@ -443,9 +452,9 @@ CMplot <- function(
         # population bands and between chromosomes - no overlap possible)
         # Population bands span 60% of the chromosome slot height; the rest
         # widens the gap between chromosome groups (inner band gaps stay narrow)
-        band.span <- band * 0.6
+        band.span <- band * span.frac
         step <- band.span / pop.n
-        sub.hh <- step / 2 * 0.72
+        sub.hh <- step / 2 * band.fill
         slot.center <- function(i) band * (n.chr + 1 - i)
         center <- function(i, p){
             y_hi <- width/5 - band * (i - n.chr - 1)
@@ -462,7 +471,7 @@ CMplot <- function(
                 # backing band spanning the chromosome; bins are drawn on top with a
                 # small vertical inset so the backing shows around them.
                 if(plot) rect(xleft=0, ybottom=yc - sub.hh, xright=maxlen_i, ytop=yc + sub.hh,
-                              col="grey95", border="grey80")
+                              col=backbone.col, border=backbone.border)
                 # One colored rectangle per bin: bin size is directly visible
                 for(b in names(tb)){
                     v <- as.numeric(tb[b])
@@ -470,7 +479,7 @@ CMplot <- function(
                     v <- pmax(legend.min, pmin(maxbin, v))
                     bidx <- as.integer(b)
                     if(plot) rect(xleft=(bidx-1)*bin, xright=bidx*bin,
-                                  ybottom=yc - sub.hh * 0.8, ytop=yc + sub.hh * 0.8,
+                                  ybottom=yc - sub.hh * bin.fill, ytop=yc + sub.hh * bin.fill,
                                   col=col[v - legend.min + 1], border=NA)
                 }
             }
@@ -479,22 +488,22 @@ CMplot <- function(
             # Left side: chromosome labels at slot centers
             lab_at <- band * (n.chr + 1 - seq_len(n.chr))
             if(!is.null(chr.labels)){
-                mtext(at = lab_at, text = chr.labels, side = 2, las = 2, font = 1, cex = 0.8, line = 0.2, xpd = TRUE)
+                mtext(at = lab_at, text = chr.labels, side = 2, las = 2, font = 1, cex = chr.label.cex, line = 0.2, xpd = TRUE)
             }else{
-                mtext(at = lab_at, text = paste("Chr", chr, sep = ""), side = 2, las = 2, font = 1, cex = 0.8, line = 0.2, xpd = TRUE)
+                mtext(at = lab_at, text = paste("Chr", chr, sep = ""), side = 2, las = 2, font = 1, cex = chr.label.cex, line = 0.2, xpd = TRUE)
             }
             # Population order note above the top slot
             slot1_top <- width/5 - band * (1 - n.chr - 1)
             text(x = 0, y = slot1_top + band * 0.45,
                  labels = paste0("Bands (top to bottom): ", paste(pop.labels, collapse = "  ->  ")),
-                 adj = c(0, 0.5), cex = 0.9, font = 1, xpd = TRUE)
+                 adj = c(0, 0.5), cex = pop.note.cex, font = 1, xpd = TRUE)
             # Top ruler (original logic)
             xticks = seq(0, chorm.maxlen/bp, length = 10)
             if(round(xticks[2]) <= 10){ xticks = seq(0, chorm.maxlen/bp, round(xticks[2], 1)) }
             else { xticks = seq(0, chorm.maxlen/bp, round(xticks[2])) }
             if((chorm.maxlen/bp - max(xticks)) > 0.5 * xticks[2]) xticks = c(xticks, round(chorm.maxlen/bp))
-            axis(3, mgp = c(3, xticks.pos, 0), at = xticks * bp, labels = paste(xticks, bp_label, sep = ""), font = 1, cex.axis = 0.8, tck = 0.01, lwd = 1.5, padj = 1.2)
-            axis(3, at = c(0, chorm.maxlen), labels = c("", ""), tcl = 0, lwd = 1.5)
+            axis(3, mgp = c(3, xticks.pos, 0), at = xticks * bp, labels = paste(xticks, bp_label, sep = ""), font = 1, cex.axis = axis.cex, tck = 0.01, lwd = axis.lwd, padj = 1.2)
+            axis(3, at = c(0, chorm.maxlen), labels = c("", ""), tcl = 0, lwd = axis.lwd)
             # Legend (absolute = binned counts; normalized = 0-100%)
             legend.y <- if(identical(den.scale, "normalized")) seq(0, 100, 10) else round(seq(0, maxbin, length = 11))
             legend.y <- unique(c(0, legend.y))
