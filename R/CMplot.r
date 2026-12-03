@@ -459,8 +459,9 @@ CMplot <- function(
         }
         # Y layout: chromosome slot i (same formula as the original), N population
         # sub-bands fitted inside the slot
-        sub.hh <- (band / 2) / pop.n * 0.85
-        slot.center <- function(i) band/2 + band * (n.chr - i)
+        step <- band / pop.n
+        sub.hh <- step / 2 * 0.72
+        slot.center <- function(i) band * (n.chr + 1 - i)
         center <- function(i, p){
             y_hi <- width/5 - band * (i - n.chr - 1)
             y_lo <- -width/5 - band * (i - n.chr - 1)
@@ -491,11 +492,11 @@ CMplot <- function(
         }
         if(plot){
             # Left side: chromosome labels at slot centers
-            lab_at <- slot.center(seq_len(n.chr))
+            lab_at <- band * (n.chr + 1 - seq_len(n.chr))
             if(!is.null(chr.labels)){
-                mtext(at = lab_at, text = chr.labels, side = 2, las = 2, font = 1, cex = 0.6, line = 0.2, xpd = TRUE)
+                mtext(at = lab_at, text = chr.labels, side = 2, las = 2, font = 1, cex = 0.8, line = 0.2, xpd = TRUE)
             }else{
-                mtext(at = lab_at, text = paste("Chr", chr, sep = ""), side = 2, las = 2, font = 1, cex = 0.6, line = 0.2, xpd = TRUE)
+                mtext(at = lab_at, text = paste("Chr", chr, sep = ""), side = 2, las = 2, font = 1, cex = 0.8, line = 0.2, xpd = TRUE)
             }
             # Population order note above the top slot (thin sub-bands cannot fit
             # per-band vertical labels without overlapping)
