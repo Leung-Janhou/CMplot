@@ -441,29 +441,28 @@ CMplot <- function(
         # Y layout: chromosome slot i (same formula as the original), N population
         # sub-bands fitted inside the slot (0.72 fill leaves visible gaps between
         # population bands and between chromosomes - no overlap possible)
-        step <- band / pop.n
+        # Population bands span 60% of the chromosome slot height; the rest
+        # widens the gap between chromosome groups (inner band gaps stay narrow)
+        band.span <- band * 0.6
+        step <- band.span / pop.n
         sub.hh <- step / 2 * 0.72
         slot.center <- function(i) band * (n.chr + 1 - i)
         center <- function(i, p){
             y_hi <- width/5 - band * (i - n.chr - 1)
-            y_lo <- -width/5 - band * (i - n.chr - 1)
-            step2 <- (y_hi - y_lo) / pop.n
-            y_hi - step2 * (p - 0.5)
+            step <- band.span / pop.n
+            y_hi - step * (p - 0.5)
         }
         for(i in seq_len(n.chr)){
-            maxlen_i <- 0
-            if(plot){
-                kept <- counts[[i]][sapply(counts[[i]], function(tb) length(tb) > 0)]
-                if(length(kept)) maxlen_i <- max(unlist(lapply(kept, function(tb) as.integer(names(tb))[length(tb)] * bin)))
-                y_hi <- width/5 - band * (i - n.chr - 1)
-                y_lo <- -width/5 - band * (i - n.chr - 1)
-                polygon(c(0, 0, maxlen_i, maxlen_i), c(y_lo, y_hi, y_hi, y_lo), col="grey95", border="grey95")
-                rect(xleft=0, ybottom=y_lo, xright=maxlen_i, ytop=y_hi, border="grey80")
-            }
             for(p in seq_len(pop.n)){
                 tb <- counts[[i]][[p]]
                 yc <- center(i, p)
                 if(is.null(tb) || !length(tb)) next
+                maxlen_i <- as.integer(names(tb))[length(tb)] * bin
+                # Per-population background bar: each population has its own grey95
+                # backing band spanning the chromosome; bins are drawn on top with a
+                # small vertical inset so the backing shows around them.
+                if(plot) rect(xleft=0, ybottom=yc - sub.hh, xright=maxlen_i, ytop=yc + sub.hh,
+                              col="grey95", border="grey80")
                 # One colored rectangle per bin: bin size is directly visible
                 for(b in names(tb)){
                     v <- as.numeric(tb[b])
@@ -471,7 +470,7 @@ CMplot <- function(
                     v <- pmax(legend.min, pmin(maxbin, v))
                     bidx <- as.integer(b)
                     if(plot) rect(xleft=(bidx-1)*bin, xright=bidx*bin,
-                                  ybottom=yc - sub.hh, ytop=yc + sub.hh,
+                                  ybottom=yc - sub.hh * 0.8, ytop=yc + sub.hh * 0.8,
                                   col=col[v - legend.min + 1], border=NA)
                 }
             }
